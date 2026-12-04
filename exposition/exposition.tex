@@ -1,0 +1,619 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathpazo}
+\usepackage[margin=24mm,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,stmaryrd}
+\usepackage{microtype,booktabs,array,tabularx,enumitem}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+\hypersetup{pdftitle={From second-order proofs to Bashicu matrices},
+ pdfsubject={A guided exposition of the Lean proof of the ordinal equality}}
+\definecolor{ink}{HTML}{193A50}
+\definecolor{accent}{HTML}{087E8B}
+\definecolor{light}{HTML}{EEF5F7}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{ink}From second-order proofs to Bashicu matrices}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt}
+\setlist{nosep,leftmargin=1.5em,topsep=4pt}
+\setlength{\emergencystretch}{2em}
+\newcommand{\Z}{\mathsf{Z}_2}
+\newcommand{\BM}{\mathsf{BM4}}
+\newcommand{\N}{\mathbb N}
+\newcommand{\K}{\mathsf K}
+\newcommand{\mem}{\mathsf{mem}}
+\newcommand{\rk}{\operatorname{rk}}
+\newcommand{\otp}{\operatorname{ot}}
+\newcommand{\WO}{\operatorname{Min}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\lean}[1]{{\small\texttt{\detokenize{#1}}}}
+\newcommand{\source}[2]{\par{\footnotesize\color{ink}\textit{Lean guide.}\ #1.\ \href{../Z2BM4/#2}{\nolinkurl{#2}}}\par}
+\newcommand{\captiontext}[1]{\par{\small\color{ink}#1}\par}
+\newcommand{\key}[1]{\par\smallskip\noindent\colorbox{light}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{#1}}\par\smallskip}
+\tikzset{box/.style={draw=ink!65,rounded corners=2pt,fill=light,align=center,inner sep=7pt},
+ edge/.style={-{Latex[length=2mm]},thick,draw=ink},
+ dot/.style={circle,fill=ink,inner sep=2pt},
+ lab/.style={font=\small,align=center}}
+
+\begin{document}
+\thispagestyle{empty}
+{\LARGE\color{ink}\bfseries From second-order proofs\\[3pt] to Bashicu matrices}\par
+{\large A guided exposition of $|\Z|=|\BM|$}\par
+{\small Companion to \code{z2\_eq\_bm4}, revision \code{c48c241}}\par
+\medskip
+
+The proof connects two ways of measuring how much well-founded reasoning is
+possible. A formal proof in second-order arithmetic becomes a program whose
+progress is measured by a Bashicu matrix. In the other direction, every fixed
+matrix height has a well-ordering proof in second-order arithmetic. This note
+explains the constructions and the invariants that make them fit together.
+
+\section*{1. The statement and the two constructions}
+Full second-order arithmetic $\Z$ has numbers, sets of numbers, arithmetic,
+induction, and comprehension for every formula, including formulas with set
+quantifiers. For a strict linear order $R$ on $\N$, write
+\[
+ \WO(R)\;\equiv\;
+ \forall X\bigl[(\exists x\,X(x))\to
+ \exists x\bigl(X(x)\land\forall y(R(y,x)\to\neg X(y))\bigr)\bigr].
+\]
+The repository defines $|\Z|$ as the supremum of $\otp(R)$ over recursive
+linear orders given by arithmetic formulas for which there is a Hilbert proof
+of this sentence in $\Z$.
+
+BM4 starts from the two-column seeds
+\[
+ S_h=\begin{pmatrix}0&1\\[-2pt]\vdots&\vdots\\0&1\end{pmatrix}
+ \quad(h\text{ rows}).
+\]
+Its expansion operation $A[n]$ removes the last column and, when applicable,
+copies a designated block with prescribed adjustments. The parameter $n$
+controls the amount of copying. Arrays are normalized by removing trailing
+zero rows. The generated arrays, ordered by nonempty paths of strict
+expansions, form the order whose type is $|\BM|$.
+
+Write $B<_{\BM}A$ for this descent. Matrix width can grow along a descent.
+The order measures the available structure for future expansions. The
+proof uses the exact BM4 expansion law through its theorems about ancestry
+and copying.
+
+\begin{center}
+\begin{tikzpicture}[node distance=12mm]
+\node[box,text width=5.6cm] (p) {A proof $D$ of $\WO(R)$};
+\node[box,text width=5.6cm,right=12mm of p] (m) {An embedding $R\hookrightarrow\BM_{<S_{V(D)+3}}$};
+\draw[edge] (p)--node[above,lab]{compile} (m);
+\node[box,text width=5.6cm,below=12mm of p] (s) {A fixed height $h$};
+\node[box,text width=5.6cm,right=12mm of s] (d) {A $\Z$-provable recursive order\\covering $\BM_{<S_h}$};
+\draw[edge] (s)--node[above,lab]{reflect} (d);
+\end{tikzpicture}
+\end{center}
+Taking suprema gives the two inequalities. Every generated matrix lies below
+a taller seed, so the seed segments suffice for the second inequality.
+
+\source{The definitions and the final assembly}{Comparison.lean}
+\source{\lean{Z2BM4.z2_eq_bm4}}{Equality.lean}
+
+\newpage
+\section*{2. What a proof becomes}
+An implication is interpreted as a procedure. A value for $A\to B$ accepts
+evidence for $A$ together with a \emph{continuation} expecting evidence for
+$B$. A continuation is the saved instruction for what to do next. We write
+its type as $\K(B)$ and write a call as $f(a,k_B)$.
+
+For example, the axiom $A\to(B\to A)$ stores its first argument, ignores its
+second, and forwards the first to the eventual caller. Universal evidence is
+a closure that accepts a number or a set name, then produces evidence for
+the corresponding instance. Conjunctions and existential quantifiers use
+continuation encodings. An existential value delivers its witness and
+evidence to a handler.
+
+The compiler uses \emph{formal references}. A reference specifies a slot in a
+typed environment. When a closure is allocated, its body is already checked
+with formal slots for its captures and future arguments. The evaluator later
+supplies actual stored records for those slots.
+
+\key{For each subderivation, choose one bound before assigning its free
+parameters. At every sufficiently large cap and initial fuel, emit a typed
+command with the result continuation still formal.}
+
+More precisely, the compiler returns a bound $b(D)$ and, uniformly in the
+assignment $\rho$, code of the schematic form
+\[
+ \Gamma,\ k:\K(\llbracket A\rrbracket_\rho)
+ \ \vdash_{V,d}\ \operatorname{produce}_D(k),
+ \qquad V,d\ge b(D).
+\]
+Here $\Gamma$ supplies any formal hypotheses being used. The final Hilbert
+compiler uses a fixed list of such hypotheses. The cap $V$ bounds reference
+rows, while $d$ is local fuel. The same contract can be instantiated inside
+another proof or at the final challenger.
+
+\subsection*{Modus ponens is continuation composition}
+From producers for $F=A\to B$ and $A$, emit
+\[
+ \operatorname{produce}_{F}\!\left(\lambda f.\,
+ \operatorname{produce}_{A}\!\left(\lambda a.\,f(a,k_B)\right)\right).
+\]
+The first saved continuation captures $k_B$. After receiving $f$, it saves
+the second continuation, which captures both $f$ and $k_B$. Its argument
+$a$ stays formal until the producer of $A$ returns. The implemented bound is
+\[
+ b(\mathrm{MP})=b(D_A)+b(D_F)+\rk(A)+\rk(F)+4.
+\]
+Thus the compiler follows the finite Hilbert tree from its leaves to its root.
+
+\subsection*{Ranks make calls compatible with copying}
+The essential rank equations are
+\[
+\begin{aligned}
+ \rk(\mem(X,n))&=0,& \rk(\K(A))&=\rk(A)+1,\\
+ \rk(A\to B)&=1+\max\{\rk(A),\rk(B)+1\},&
+ \rk(\forall x\,A(x))&=\rk(A)+2.
+\end{aligned}
+\]
+In a call, every incoming reference has lower rank than the callee. In
+particular a universal closure can receive the continuation for its
+specialized body. The rank of a formula depends on its syntax, uniformly
+over the values of its parameters.
+
+\source{\lean{Producer}, \lean{Open}, \lean{mp}, \lean{compile}}{Source/IntrinsicSevenCompiler.lean}
+\source{Types, argument lists, and ranks}{Source/IntrinsicQuantified.lean}
+
+\newpage
+\section*{3. A small instruction language}
+The target has seven instruction families. Single and batch allocation have
+separate Lean constructors, giving eight constructors in total.
+
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\linewidth}{@{}p{23mm}X@{}}
+\toprule
+Instruction & Meaning and typing requirement\\
+\midrule
+\code{call} & Enter a referenced closure, with its declared scalar parameter
+and typed argument references. A return is a call to a continuation.\\
+\code{alloc} & Save a closure and continue. Its captures come from the current
+environment. Both its saved fuel and the next command's fuel are smaller
+than the allocating fuel. \code{allocBatch} installs finitely many such
+closures together.\\
+\code{fresh} & Declare a set name with a private descriptor for its membership
+payload. Continue with a reference to the marker recording that descriptor.\\
+\code{pack} & Given the marker and evidence for its defining predicate, store
+a reference to that evidence inside a membership token.\\
+\code{unpack} & Use the marker to open a matching membership token and send
+its payload to a continuation of the required type.\\
+\code{first} & Ask the oracle for a member of its set. Each reply supplies a
+membership token to a branch checked at lower fuel.\\
+\code{next} & Given a membership token for $x$, ask for $y$ with $R(y,x)$.
+Every legal reply has a typed branch at the same lower fuel.\\
+\bottomrule
+\end{tabularx}
+
+Proof code is certified to contain no oracle requests, including in saved
+bodies. The challenger supplies the permitted requests. Fresh markers and
+membership tokens have their own constructors, which enforce how they are
+created and used.
+
+\subsection*{Induction uses width at a fixed height}
+The set-induction axiom provides a base token $t_0:X(0)$ and a successor
+procedure taking $X(i)$ to $X(i+1)$. To supply $X(n)$ to a caller $k_n$, build
+the callbacks backwards,
+\[
+ k_i(t_i)=\operatorname{step}_i(t_i,k_{i+1})\qquad(i<n),
+ \quad\text{then call }k_0(t_0).
+\]
+Allocate $k_{n-1}$ first, then $k_{n-2}$, down to $k_0$. Each captures the
+successor procedure and the callback already installed after it in execution
+order. All these initializers are checked at one grade, with the future
+token formal.
+
+\begin{center}
+\begin{tikzpicture}
+\node[box] (k0) at (0,0) {$k_0(t_0)$};
+\node[box] (k1) at (3.3,0) {$k_1(t_1)$};
+\node (dots) at (6.1,0) {$\cdots$};
+\node[box] (kn) at (8.8,0) {$k_n(t_n)$};
+\draw[edge] (k0)--node[above,lab]{step at $0$} (k1);
+\draw[edge] (k1)-- (dots);
+\draw[edge] (dots)-- (kn);
+\draw[edge,accent] (8.6,-0.85)--node[below,lab]{allocation proceeds backwards} (0.2,-0.85);
+\end{tikzpicture}
+\end{center}
+The batch lemma provides all $n$ closures in a single matrix descent using
+more columns. Its row bound is fixed before $n$ is supplied. The complete
+set-induction producer in the source uses threshold $20$ for cap and fuel,
+uniformly in $X$ and $n$.
+
+\source{The actual instruction constructors}{Source/IntrinsicDescriptor.lean}
+\source{\lean{plan}, \lean{schema}, \lean{source}}{Source/IntrinsicSevenInduction.lean}
+
+\newpage
+\section*{4. Comprehension through a private descriptor}
+Consider a comprehension instance
+\[
+ \exists Y\,\forall n\bigl(n\in Y\leftrightarrow\varphi(n,\vec X)\bigr).
+\]
+At the current parameter assignment $\rho$, set
+$D(n)=\llbracket\varphi(n,\vec X)\rrbracket_\rho$ and let $r=\rk(\varphi)$.
+The compiler emits \code{fresh} with this descriptor. At execution, a new
+marker declares the name $Y$ and records the whole family $D$.
+
+The two public implications are small programs. Given $v:D(n)$,
+\code{pack} stores its reference and returns a token of type $\mem(Y,n)$.
+Given that token and the private marker, \code{unpack} recovers the stored
+reference and passes it to a continuation for $D(n)$.
+
+\begin{center}
+\begin{tikzpicture}
+\node[box,text width=4.1cm] (d) at (0,0) {Payload $v:D(n)$\\with its saved captures and fuel};
+\node[box,text width=4.1cm] (t) at (7,0) {Public token $t:\mem(Y,n)$\\stores a reference to $v$};
+\draw[edge] (d.north east) to[bend left=23] node[above,lab]{\code{pack}} (t.north west);
+\draw[edge] (t.south west) to[bend left=23] node[below,lab]{\code{unpack}} (d.south east);
+\node[box] (m) at (3.5,-2) {Private marker for $(Y,D)$ at row $r+2$};
+\draw[edge,dashed] (m)-- (d);
+\draw[edge,dashed] (m)-- (t);
+\end{tikzpicture}
+\end{center}
+
+\subsection*{Why impredicative formulas fit}
+If $\varphi$ contains $\forall Z\,\psi(Z)$, its evidence includes a closure
+accepting a set name. Packing transports that closure with its certificate.
+The closure can later be specialized at $Y$ itself. Membership in $Y$ still
+has rank zero, and specialization supplies $Y$ as a name. When a computation
+actually opens a token, the marker provides the higher-rank pivot required
+to recover the descriptor's payload.
+
+The descriptor's free parameters were in scope when the marker was declared.
+Copying transports names, records, and captured references together.
+Declaration history ensures that a token is opened with the descriptor that
+was used to pack it. This is what permits the two small programs to remain
+valid after intervening calls and returns.
+
+For the open comprehension instance the source gives cap $r+20$ and fuel
+$20$. Closing its remaining parameters adds the universal-introduction
+bounds. These bounds depend only on the formula and its binders.
+
+\subsection*{The other leaves and rules}
+Classical reasoning uses the continuation interpretation of Peirce's law.
+Given $h:(A\to B)\to A$ and $k_A$, save the escape procedure
+$f(a,k_B)=k_A(a)$, then call $h(f,k_A)$. Its capture of $k_A$ makes the later
+escape an ordinary typed call.
+
+Quantifier axioms create or invoke universal closures. Generalization uses
+one body bound for every future number or set name. Free substitution pulls
+back the assignment and keeps the bound. Arithmetic leaves use a uniform
+truth-and-refutation construction. Before compilation, a proof translation
+replaces primitive set equality by pointwise membership equivalence and
+eliminates the extensionality leaf. It preserves the minimum principle for
+an arithmetic comparison.
+
+\source{\lean{schema} and \lean{sourceType}}{Source/IntrinsicComprehensionLeaf.lean}
+\source{Assembly of all source leaves}{Source/IntrinsicZ2Compiler.lean}
+
+\newpage
+\section*{5. How the evaluator spends a matrix}
+An execution state contains code, a store of typed values, an environment,
+and a placement of these records in a matrix. Ordinary numerical arguments
+remain data in the state. The matrix carries the ancestry and fuel needed
+to justify the next operation.
+
+At row $0$, a column's parent is the nearest earlier column with a smaller
+entry. At row $r+1$, the parent search is restricted to ancestors in row $r$.
+Write $u\prec_r v$ for the resulting strict ancestry. A callable reference
+of rank $r$ has an edge $u\prec_r a$ from its stored column to the current
+active column $a$. A saved closure also retains edges from its captures to
+its own column, at each capture's rank.
+
+\subsection*{Fuel is a local reserve}
+Choose a fuel row $H>V$. Fuel $d$ is represented by $d$ selected ancestors
+and their endpoint, giving $d+1$ positions along that row. Allocation
+consumes one level of this reserve. A batch can create arbitrarily many
+records at smaller fuel using sufficiently many copies.
+
+\begin{center}
+\begin{tikzpicture}
+\foreach \x/\s in {0/{a_0},2/{a_1},4/{a_2},6/{a_3}} {
+ \node[dot,label=below:{$\s$}] (n\x) at (\x,0) {}; }
+\draw[edge] (n0)--node[above,lab]{$H$} (n2);
+\draw[edge] (n2)--node[above,lab]{$H$} (n4);
+\draw[edge] (n4)--node[above,lab]{$H$} (n6);
+\node[lab,right=7mm of n6] {active endpoint\\fuel $3$};
+\end{tikzpicture}
+\end{center}
+
+A call follows the callee's ancestry, exposes an expansion pivot, copies the
+required part of the frame, and enters the saved body. It restores the
+callee's saved fuel. That number may exceed the caller's current fuel, even
+when the caller has fuel zero. The whole operation strictly decreases the
+matrix.
+
+\subsection*{Saved captures and incoming arguments}
+The pivot at row $r$ admits incoming arguments at rows below $r$.
+Captures already saved at the callee move with its copied frame at their
+own rows. Consequently a low-rank continuation can retain a high-rank
+capture and make that capture callable when it resumes.
+
+\begin{center}
+\begin{tikzpicture}
+\node[dot,label=below:{$u$}] (u) at (0,0) {};
+\node[dot,label=below:{$q$}] (q) at (3.1,0) {};
+\node[dot,label=below:{$a$}] (a) at (6.2,0) {};
+\draw[edge] (u) to[bend left=22] node[above,lab]{saved capture, row $24$} (q);
+\draw[edge] (q)--node[above,lab]{call, row $3$} (a);
+\node[box] (resume) at (10,-0.15) {resume $q$\\in $B<_{\BM}A$};
+\draw[edge] (a)--(resume);
+\draw[edge,accent] (u) to[bend right=16] node[below,lab]{capture now reaches the resumed active column at row $24$} (resume.south);
+\end{tikzpicture}
+\end{center}
+\captiontext{The diagram shows reference relationships. Actual copying can
+relocate their physical columns while preserving the typed references.}
+
+The preservation theorem returns the whole successor placement. Every
+reference in the resumed environment has its own required edge there, so
+the next instruction can select any of its typed callees. The theorem
+applies again after calls through captured continuations. At an oracle
+request, it supplies one smaller matrix shared by all legal replies, with
+a typed resumed state for each reply.
+
+\source{\lean{Ref} and the invariant for saved records}{Source/IntrinsicStoredValue.lean}
+\source{\lean{preserve}}{Source/IntrinsicFueledExecution.lean}
+\source{\lean{Successors} and \lean{execute}}{Source/IntrinsicLinkedExecution.lean}
+
+\newpage
+\section*{6. Turning execution into an ordinal bound}
+\subsection*{The challenger}
+Link a producer of $\WO(R)$ to a consumer using a reserved oracle name $P$.
+The consumer specializes the proof at $P$, asks \code{first} for a member,
+and supplies the resulting evidence of nonemptiness. When the proof delivers
+a purported minimum $x$, the consumer receives two references for that same
+$x$,
+\[
+ p_x:P(x),\qquad m_x:\forall y\bigl(R(y,x)\to\neg P(y)\bigr).
+\]
+It issues \code{next} using $p_x$. For a legal reply $yRx$, it obtains
+$p_y:P(y)$ and constructs arithmetic evidence $r_{yx}:R(y,x)$. It specializes
+$m_x$ at $y$, applies it to $r_{yx}$, then to $p_y$. All these eliminations
+are typed calls, including any callbacks into earlier proof code.
+
+The arithmetic truth lemma supplies one bound depending on the comparison
+formula. The compiled proof and the challenger therefore fit under one cap
+$V(D)$. For the implementation's cap, the initial state is strictly below
+$S_{V(D)+3}$, before any oracle reply.
+
+\subsection*{One source extension pays for one instruction}
+Maintain a finite descending history $s$ containing every number for which
+the machine has received an oracle token. Extend it by one smaller element.
+Inspect the current instruction.
+\begin{itemize}
+\item An internal instruction takes its typed successor. Existing receipts
+remain covered by the longer history.
+\item A \code{first} request can return the newly added element.
+\item For \code{next}$(x)$, the receipt invariant puts $x$ in the old history.
+Return the element immediately following it in the extended history.
+\end{itemize}
+For instance, extending $9\to6\to4$ by $2$ permits \code{next}$(9)$ to
+return $6$ and \code{next}$(4)$ to return $2$. Each transition decreases the
+matrix. This argument works even while execution is inside the proof,
+before it delivers a minimum.
+
+\subsection*{Extracting one label for each source element}
+The matrix order is well-ordered by the independent reflection argument.
+For each $x$, take the least matrix $f(x)$ of a reachable state compatible
+with a finite source descent ending at $x$. Such states exist, since a
+singleton history can support one instruction from the initial state.
+
+If $yRx$, choose a state attaining $f(x)$ and extend its history by $y$.
+The previous lemma produces a compatible state at some matrix $B$ with
+\[
+ f(y)\ \le_{\BM}\ B\ <_{\BM}\ f(x).
+\]
+Thus $f$ strictly preserves $R$. Linearity makes it injective and order
+reflecting, so it embeds $R$ into the segment below the fixed seed. Taking
+the supremum over all presented orders proves $|\Z|\le|\BM|$.
+
+The implementation uses classical choices in the metatheory, including
+arithmetic evidence and least matrix labels. The compiled programs and
+their matrix bounds are mathematical constructions in Lean's classical
+metatheory.
+
+\source{The challenger and its common cap}{Source/IntrinsicSevenChallenger.lean}
+\source{\lean{advanceRun}, \lean{rankFromEntry}, \lean{embedClosed}}{Source/IntrinsicSourceRanking.lean}
+
+\newpage
+\section*{7. The reverse direction starts with reflection}
+For each externally fixed height $h$, the aim is a recursive order $R_h$
+covering the segment below $S_h$, together with a $\Z$ proof of
+$\WO(R_h)$. The proof uses finite diagrams to interpret a matrix's columns
+as increasing labels in a well-order.
+
+\subsection*{An ancestry row becomes a copying property}
+At a fixed finite row bound, define relations $E_i(a,b)$ on labels in a
+well-order. Informally, $E_i(a,b)$ says $a<b$ and every finite diagram below
+$b$ can be copied below $a$, fixing selected parameters already below $a$.
+The copy preserves order, internal row relations, and relations in rows
+$j<i$ from the diagram to its endpoint.
+
+These definitions recurse on the \emph{right endpoint first, then the row}.
+An edge internal to a diagram below $b$ has smaller right endpoint. An edge
+to $b$ used in the row-$i$ clause has smaller row. This explains why the
+definition is well-founded. Copies compose, giving transitivity of each
+$E_i$.
+
+With matrix ancestry interpreted by these relations, the expansion theorem
+copies the required finite block into a smaller interval. All column labels
+remain below a strictly smaller bound. This is the connection between
+reflection and BM4 descent.
+
+\subsection*{Where a reflecting pair comes from}
+For the fixed vocabulary, consider lexicographically least realizing tuples
+of well-order types for coded finite diagrams. Let $C$ consist of their
+coordinate types. Coordinates are named by numerical codes. Comprehension
+forms the comparison table between these names, using least numerical
+representatives when several names denote the same type.
+
+The substantive closure lemma says that a realizable diagram with parameters
+from $C$ has witnesses in $C$ while keeping those parameters fixed. To obtain
+it, put diagrams determining the parameters first, then append the desired
+diagram. Lexicographic minimization preserves the already least prefix.
+The formal proof also records equalities between repeated coordinates and
+handles an internally finite collection of parameters together.
+
+Take the first omitted type $a$. Such a gap exists because the coded order
+of names cannot represent every type through its own order type. If $b$ is
+the next named type, then
+\[
+ C\cap b=\{\alpha:\alpha<a\}.
+\]
+\begin{center}
+\begin{tikzpicture}
+\draw[edge] (0,0)--(12,0);
+\draw[very thick,accent] (0.3,0)--(5.1,0);
+\node[dot,label=above:{$a$}] at (5.2,0) {};
+\node[dot,label=above:{$b\in C$}] at (10.3,0) {};
+\node[lab] at (2.7,-0.6) {all types here belong to $C$};
+\node[lab] at (7.8,-0.6) {no named types in $[a,b)$};
+\end{tikzpicture}
+\end{center}
+Closure puts witnesses below $b$ into $C$, hence below $a$. Induction on
+the row gives the required endpoint relations. If there is no next named
+type, a formal upper endpoint supplies the second case. An extra row gives
+enough initial labels for every internally finite width.
+
+\source{The copying relations}{Converse/RowReflection.lean}
+\source{\lean{copy}}{Converse/HullClosure.lean}
+\source{\lean{directSeed}}{Converse/DirectSeed.lean}
+
+\newpage
+\section*{8. Obtaining an actual Hilbert proof at each height}
+Carry out the construction in an arbitrary Henkin model $M$ of the
+two-sorted axioms of $\Z$. Comprehension supplies its required sets.
+Its number domain can be nonstandard.
+
+Well-order types here are equivalence classes of initial segments of coded
+well-orders, compared inside $M$. A single coded well-order, or
+\emph{chart}, supplies the labels for the matrix argument. The construction
+uses the comparison table of types directly.
+
+\subsection*{Finite certificates bridge matrices and arithmetic}
+Every standard BM4 expansion at height at most $h$ has a finite certificate.
+Its lines express order edges, ancestry edges, transitive consequences, and
+simultaneous copies. A numerical checker verifies these using arithmetic.
+
+Inside $M$, an accepted certificate can have nonstandard length. Soundness
+therefore uses model-internal induction. A valuation assigns one common
+image tuple to each copy request, so all references to that copy agree.
+Every inference preserves truth. If a line were false, the least false
+line would have true premises, contradicting the corresponding local rule.
+
+Soundness gives the transfer statement
+\[
+ \operatorname{Rep}(A,a)\ \land\
+ \operatorname{CheckStep}_h(B,A,c)
+ \quad\Longrightarrow\quad
+ \exists b<_W a\;\operatorname{Rep}(B,b).
+\]
+It applies to every representation at the bound $a$ already chosen, so
+successive steps continue in the same chart $W$.
+
+\subsection*{The minimum comes from the least attained bound}
+For a nonempty set of states, comprehension collects all bounds attained by
+their representations in $W$. Choose its least member $a$ and a state
+attaining it. A predecessor would have a representation at $b<_W a$,
+contradicting minimality. The argument also handles arithmetic codes for
+nonempty paths by considering intermediate states above the proposed set.
+
+The presentation pads canonical codes for generated matrices of height at
+most $h$ to an order on all of $\N$. The other numbers form an ordinary
+increasing part below them. On standard inputs, the certified path formula
+agrees with BM4 descent. This comparison is recursive because expansion
+paths can be searched for in both directions and the matrix order is
+linear. The certified formula's minimum principle holds in every $M$.
+
+\subsection*{Completeness and the final supremum}
+First-order completeness for the two-sorted language gives, for each
+external $h$, a Hilbert derivation
+\[
+ D_h:\Z\vdash\WO(R_h).
+\]
+The formal endpoint's row formulas are expanded one row at a time for this
+$h$. This construction yields a family of finite derivations in the
+metatheory. Its formula complexity can increase with $h$.
+
+Since $R_h$ covers the segment below $S_h$ and these segments are cofinal,
+$|\BM|\le|\Z|$. Together with the compiler embedding, this is the equality.
+The metatheoretic BM4 well-ordering used by the compiler is proved separately
+by the same finite-diagram method with ordinal labels.
+
+\source{Soundness for internal certificates}{Converse/CertificateTraceSound.lean}
+\source{\lean{derivation}}{Converse/FixedHeightDerivation.lean}
+
+\newpage
+\section*{9. Finding the arguments in Lean}
+The following reading order follows the mathematical dependencies. Paths
+are relative to \code{Z2BM4/}. The PDF links lead to the corresponding
+source files beside this exposition.
+
+\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\linewidth}{@{}p{43mm}X@{}}
+\toprule
+What to inspect & File and useful declaration\\
+\midrule
+The precise ordinal definitions &
+\href{../Z2BM4/Comparison.lean}{\nolinkurl{Comparison.lean}}\\
+The final equality &
+\href{../Z2BM4/Equality.lean}{\nolinkurl{Equality.lean}}, \lean{z2_eq_bm4}\\
+The instruction language &
+\href{../Z2BM4/Source/IntrinsicDescriptor.lean}{\nolinkurl{Source/IntrinsicDescriptor.lean}}, \lean{Code}\\
+The open compiler contract &
+\href{../Z2BM4/Source/IntrinsicSevenCompiler.lean}{\nolinkurl{Source/IntrinsicSevenCompiler.lean}}, \lean{Producer}, \lean{compile}\\
+The source axiom assembly &
+\href{../Z2BM4/Source/IntrinsicZ2Compiler.lean}{\nolinkurl{Source/IntrinsicZ2Compiler.lean}}, \lean{minimum}\\
+The reference invariant &
+\href{../Z2BM4/Source/IntrinsicStoredValue.lean}{\nolinkurl{Source/IntrinsicStoredValue.lean}}, \lean{Valid}, \lean{Ref}\\
+Fuel and batch allocation &
+\href{../Z2BM4/Source/IntrinsicFuelAllocation.lean}{\nolinkurl{Source/IntrinsicFuelAllocation.lean}}, \lean{Chain}, \lean{fork}\\
+All evaluator transitions &
+\href{../Z2BM4/Source/IntrinsicLinkedExecution.lean}{\nolinkurl{Source/IntrinsicLinkedExecution.lean}}, \lean{execute}\\
+The proof-dependent embedding &
+\href{../Z2BM4/Source/IntrinsicZ2Ranking.lean}{\nolinkurl{Source/IntrinsicZ2Ranking.lean}}, \lean{embedPresented}\\
+Least-diagram parameter closure &
+\href{../Z2BM4/Converse/HullClosure.lean}{\nolinkurl{Converse/HullClosure.lean}}, \lean{copy}\\
+The internal minimum argument &
+\href{../Z2BM4/Converse/DiagramRanking.lean}{\nolinkurl{Converse/DiagramRanking.lean}}, \lean{finitePathMinimum}\\
+The fixed-height theorem in every model &
+\href{../Z2BM4/Converse/CertifiedPresentationResult.lean}{\nolinkurl{Converse/CertifiedPresentationResult.lean}}, \lean{entails}\\
+\bottomrule
+\end{tabularx}
+
+\subsection*{Scope of this exposition}
+The pseudocode abbreviates the continuation encodings and their intermediate
+allocations. The diagrams show the geometry lemmas' invariants. The linked
+sources give exact cell adjustments, numerical encodings, and individual
+Hilbert axiom templates.
+
+\subsection*{Attribution}
+The finite-diagram method builds on Rachel Hunter's \emph{Well-Orderedness
+of the Bashicu Matrix System} (2023, revised 2024).
+\href{https://arxiv.org/abs/2307.04606}{arXiv:2307.04606}.
+
+BM4 definitions, expansion combinatorics, arithmetic coding, and logic
+infrastructure were adapted from EgoFakeFantasy and contributors to
+\emph{BMS-Well-Ordering-Lean},
+\href{https://github.com/EgoFakeFantasy/BMS-Well-Ordering-Lean/tree/3a4a945fd8dfc32e608189aa1d70d7e42912d353}{revision \code{3a4a945}}.
+Its fixed-height proof uses an
+interpretation of set theory. The local converse uses direct reflection and
+certificates. Copied sources retain their Apache 2.0 notices.
+\href{https://github.com/EgoFakeFantasy/BMS-Well-Ordering-Lean}{Upstream repository}.
+
+\subsection*{Rebuilding this document}
+From \code{z2\_eq\_bm4/exposition}, run twice
+\begin{quote}\ttfamily
+pdflatex -interaction=nonstopmode -halt-on-error exposition.tex
+\end{quote}
+\end{document}
