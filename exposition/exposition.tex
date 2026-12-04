@@ -298,72 +298,265 @@ an arithmetic comparison.
 
 \newpage
 \section*{5. How the evaluator spends a matrix}
-An execution state contains code, a store of typed values, an environment,
-and a placement of these records in a matrix. Ordinary numerical arguments
-remain data in the state. The matrix carries the ancestry and fuel needed
-to justify the next operation.
+The evaluator carries a typed store, a command, and a \emph{placement} in a
+matrix $A$. The placement assigns columns to stored records and proves the
+ancestry relations needed to use them. Numerical arguments remain data in
+the state.
 
-At row $0$, a column's parent is the nearest earlier column with a smaller
-entry. At row $r+1$, the parent search is restricted to ancestors in row $r$.
-Write $u\prec_r v$ for the resulting strict ancestry. A callable reference
-of rank $r$ has an edge $u\prec_r a$ from its stored column to the current
-active column $a$. A saved closure also retains edges from its captures to
-its own column, at each capture's rank.
+\subsection*{5.1 The invariant and the shared copying lemma}
+At row $0$, the parent of a column is the nearest earlier column with a
+smaller entry. At row $r+1$, the search is restricted to ancestors in row $r$.
+Write $u\prec_r v$ for strict ancestry, allowing several parent links.
+The invariant maintains three kinds of information.
+\begin{itemize}
+\item An active reference of type $T$ has ancestry from its stored column
+$u$ to the current active column $a$ at row $\rk(T)$.
+\item A saved closure has a typed body, a saved grade, and references to its
+captures. Each capture reaches the closure's column at its own rank.
+The same conditions hold recursively for those captured records.
+\item The active command and every saved closure have fuel chains at one
+fixed row $H>V$. A chain for fuel $d$ has $d$ ancestors followed by its endpoint.
+\end{itemize}
+Active references and saved captures have distinct transport rules.
 
-\subsection*{Fuel is a local reserve}
-Choose a fuel row $H>V$. Fuel $d$ is represented by $d$ selected ancestors
-and their endpoint, giving $d+1$ positions along that row. Allocation
-consumes one level of this reserve. A batch can create arbitrarily many
-records at smaller fuel using sufficiently many copies.
+\paragraph{Hunter's finite-diagram intuition.}
+Hunter describes how copying preserves a diagram's internal relations and
+its relations to earlier parameters. Relations to the moving endpoint
+have a row restriction. These properties have both a matrix form and a
+reflection interpretation on ordinal labels. The evaluator uses the
+matrix form. \href{https://arxiv.org/html/2307.04606v3}{Hunter, Lemmas 2.5--2.6}.
 
-\begin{center}
-\begin{tikzpicture}
-\foreach \x/\s in {0/{a_0},2/{a_1},4/{a_2},6/{a_3}} {
- \node[dot,label=below:{$\s$}] (n\x) at (\x,0) {}; }
-\draw[edge] (n0)--node[above,lab]{$H$} (n2);
-\draw[edge] (n2)--node[above,lab]{$H$} (n4);
-\draw[edge] (n4)--node[above,lab]{$H$} (n6);
-\node[lab,right=7mm of n6] {active endpoint\\fuel $3$};
-\end{tikzpicture}
-\end{center}
-
-A call follows the callee's ancestry, exposes an expansion pivot, copies the
-required part of the frame, and enters the saved body. It restores the
-callee's saved fuel. That number may exceed the caller's current fuel, even
-when the caller has fuel zero. The whole operation strictly decreases the
-matrix.
-
-\subsection*{Saved captures and incoming arguments}
-The pivot at row $r$ admits incoming arguments at rows below $r$.
-Captures already saved at the callee move with its copied frame at their
-own rows. Consequently a low-rank continuation can retain a high-rank
-capture and make that capture callable when it resumes.
+For a usable pivot $b\prec_r a$, expose the active column as the last
+column. The prepared matrix has the form
+\[
+ \widehat A=G+B_0+(a),\qquad
+ \widehat A[N]=G+B_0+B_1+\cdots+B_N,
+\]
+where $B_0$ starts at $b$. Each $B_i$ is the prescribed adjusted copy.
+At the head $a'$ of the first positive copy, the geometry proves
+\[
+\begin{array}{rcll}
+ u\prec_k b &\Longrightarrow&u\prec_k a' &\text{for every row }k,\\
+ v\prec_k a,\ k<r&\Longrightarrow&v\prec_k a'&\text{for incoming references}.
+\end{array}
+\]
+It also preserves edges within a copied block at every row. Earlier
+stored columns retain their labels and parents.
 
 \begin{center}
 \begin{tikzpicture}
 \node[dot,label=below:{$u$}] (u) at (0,0) {};
-\node[dot,label=below:{$q$}] (q) at (3.1,0) {};
-\node[dot,label=below:{$a$}] (a) at (6.2,0) {};
-\draw[edge] (u) to[bend left=22] node[above,lab]{saved capture, row $24$} (q);
-\draw[edge] (q)--node[above,lab]{call, row $3$} (a);
-\node[box] (resume) at (10,-0.15) {resume $q$\\in $B<_{\BM}A$};
-\draw[edge] (a)--(resume);
-\draw[edge,accent] (u) to[bend right=16] node[below,lab]{capture now reaches the resumed active column at row $24$} (resume.south);
+\node[dot,label=below:{$b$}] (b) at (3.0,0) {};
+\node[dot,label=below:{$a$}] (a) at (6.0,0) {};
+\draw[edge] (u) to[bend left=20] node[above,lab]{saved edge, any row $k$} (b);
+\draw[edge] (b)--node[above,lab]{pivot row $r$} (a);
+\node[box] (out) at (10,0) {new active $a'$\\in a smaller matrix};
+\draw[edge] (a)--(out);
+\draw[edge,accent] (u) to[bend right=17] node[below,lab]{the saved edge reaches $a'$ at the same row $k$} (out.south);
 \end{tikzpicture}
 \end{center}
-\captiontext{The diagram shows reference relationships. Actual copying can
-relocate their physical columns while preserving the typed references.}
+A usable pivot is a direct parent at the highest live row. The routing
+lemma exposes it by preparatory expansions preserving the required edges.
 
-The preservation theorem returns the whole successor placement. Every
-reference in the resumed environment has its own required edge there, so
-the next instruction can select any of its typed callees. The theorem
-applies again after calls through captured continuations. At an oracle
-request, it supplies one smaller matrix shared by all legal replies, with
-a typed resumed state for each reply.
+\source{Active and saved references, \lean{Ref} and \lean{Valid}}{Source/IntrinsicStoredValue.lean}
+\source{\lean{CallEntry} and \lean{Route}}{Source/IntrinsicExpose.lean}
 
-\source{\lean{Ref} and the invariant for saved records}{Source/IntrinsicStoredValue.lean}
-\source{\lean{preserve}}{Source/IntrinsicFueledExecution.lean}
-\source{\lean{Successors} and \lean{execute}}{Source/IntrinsicLinkedExecution.lean}
+\newpage
+\subsection*{5.2 Calls and allocations}
+\paragraph{\code{call} restores a saved computation.}
+Lookup supplies the actual callee, its captures, its body, and its saved
+fuel $e$. The active reference supplies ancestry at the callee's rank $r$.
+Discard the unused suffix after $a$ with zero expansions, then expose the
+callee's pivot. Preparatory expansions at higher pivots, or at intervening
+parents in the same row, preserve this ancestry. Well-founded induction
+on BM4 supplies a finite route to the requested pivot. The requested body
+stays pending during this preparation.
+
+The terminal expansion uses parameter $e+2$. Incoming arguments have ranks
+below $r$, so their edges reach the new head. The callee's captures reach
+that head at their own ranks. Its fuel ancestors do too, even though their
+row $H$ is above $r$. The evaluator enters precisely the stored body under
+the assignment of these arguments and captures, at fuel $e$.
+The old callee remains available for later invocations.
+
+Thus a call at local fuel zero may restore fuel $5$ while the matrix
+strictly decreases. A return through a captured continuation is the same
+rule. A row-$3$ continuation can restore a row-$24$ capture because the
+latter's edge was saved at the continuation's own column.
+
+\paragraph{\code{alloc} forks the active fuel chain.}
+Suppose the available fuel is $d+1$. Write its last two positions as
+$b\prec_H a$. Use this edge as a pivot. The preceding $d$ fuel ancestors
+reach $b$, so copying gives a fuel-$d$ chain at each selected new head.
+Since every reference row is below $H$, every old active reference also
+reaches each of these heads.
+
+\begin{center}
+\begin{tikzpicture}
+\node[box,text width=3.4cm] (prefix) at (0,0) {the preceding $d$\\fuel ancestors};
+\node[dot,label=below:{$u_0$}] (u0) at (4.2,0.6) {};
+\node[dot,label=below:{$u_1$}] (u1) at (6.3,0.6) {};
+\node[dot,label=below:{$a'$}] (a) at (9,0.6) {};
+\draw[edge,accent] (prefix.north east) to[bend left=12] (u0);
+\draw[edge,accent] (prefix.north east) to[bend left=24] (u1);
+\draw[edge,accent] (prefix.north east) to[bend left=34] (a);
+\node[lab,text=accent] at (5.4,1.95) {fuel edges at row $H$};
+\draw[edge] (u0)--node[above,lab]{$k<H$} (u1);
+\draw[edge] (u1)--node[above,lab]{$k<H$} (a);
+\node[lab] at (5.2,-0.7) {reserved record\\columns};
+\node[lab] at (9,-0.7) {continuing\\command};
+\end{tikzpicture}
+\end{center}
+For a single allocation, select one record head and one continuing head.
+Install the closure at the reserved head, retaining its declared captures
+and saved grade $e\le d$. Installation performs a further zero expansion,
+deleting a spare trailing column while retaining both heads. The continuing
+command has fuel at most $d$. Old records keep their fuel chains and
+capture edges.
+
+\paragraph{\code{allocBatch} repeats installation within one reserve.}
+Select $n$ record heads and a continuing head in the same expansion.
+Earlier new heads reach later ones at every pointer row, so each
+initializer can capture earlier batch entries. Leave at least $n$ spare
+trailing columns to pay for the $n$ installations. The whole batch is one
+machine instruction, realized by a finite nonempty matrix descent.
+Its length changes the amount of copying at fixed $H$.
+
+For a concrete width increase,
+$S_2[3]=(0\ 1\ 2\ 3)$ after the zero bottom row is trimmed.
+The same seed calculation at taller heights supplies an arbitrarily long
+fuel chain below one fixed taller seed.
+
+\source{The exact call and its restored fuel}{Source/IntrinsicStoredFuel.lean}
+\source{\lean{fork}, \lean{Reserve}, and batch installation}{Source/IntrinsicFuelAllocation.lean}
+
+\newpage
+\subsection*{5.3 Fresh names, packing, and opening tokens}
+\paragraph{\code{fresh} installs a declaration.}
+For a descriptor $D(n)$ of rank $r$, the fuel fork reserves a column $m$
+with a row-$(r+2)$ edge to the continuing head. It is chosen after all
+names used by the descriptor's captured parameter assignment. Extra width
+meets this requirement at the same height. A zero expansion installs the
+marker and its declaration in the directory. The runtime name is determined
+by $m+1$, and the continuation receives the corresponding typed key.
+
+\paragraph{\code{pack} installs a two-field record.}
+Apply the same fuel fork and installation at a row-zero token column $t$.
+The token saves the marker reference at row $r+2$ and the payload reference
+at row $r$. Both edges are available because the fork's pivot is at $H$,
+above every reference row. The token has saved grade zero. The payload
+retains its own body, captures, and grade, however large those are.
+
+\paragraph{\code{unpack} uses the marker's pivot.}
+The active environment contains a key for $(Y,D)$, a token for $n\in Y$,
+and a caller $k:\K(D(n))$. Declaration lookup recovers the token's actual
+marker and payload. Its marker agrees with the opener's marker because
+both name the same $Y$ and the name supply is injective. Consequently the
+current matrix already has both edges
+\[
+ m\prec_{r+2}a,\qquad m\prec_{r+2}t.
+\]
+Expose that marker as the pivot and copy its block, which contains $t$.
+Let $\mu$ be the copy map, fixing columns before the pivot. Choose the
+\emph{copied token column} $\mu(t)$ as the new active endpoint.
+
+\begin{center}
+\begin{tikzpicture}
+\node[box,text width=5.1cm] (old) at (0,0) {Before opening in $A$\\[4pt]
+$m\prec_{r+2}t,\quad m\prec_{r+2}a$\\
+$v\prec_r t,\quad k\prec_{r+1}a$};
+\node[box,text width=5.1cm] (new) at (7.4,0) {After opening in $B<_{\BM}A$\\[4pt]
+$\mu(v)\prec_r\mu(t)$\\
+$k\prec_{r+1}\mu(t)$};
+\draw[edge] (old)--node[above,lab]{copy} (new);
+\node[lab,text width=11.5cm] at (3.7,-1.65) {The new active column is $\mu(t)$.
+The copied payload and the retained caller are both usable there.};
+\end{tikzpicture}
+\end{center}
+Internal copying carries the payload's entire captured environment and
+fuel chain, at every row. The caller crosses the pivot because
+$r+1<r+2$. The copying lemma gives both references in this \emph{same}
+successor matrix, even if the caller was allocated after the original token.
+
+The copy also transports runtime names. The descriptor itself stays fixed
+because its free names precede its marker. Thus the copied payload still
+has type $D(n)$ and the retained caller still expects exactly that type.
+The successor command, at local fuel zero, is the ordinary call
+$k(\mu(v))$. That call produces a further strict descent and restores
+$k$'s saved fuel by the preceding call rule.
+
+\key{Opening a token preserves the actual payload and all of its saved
+resources. The bound is paid by the marker pivot and the caller's next
+call, while the payload keeps the certificate it already had.}
+
+\source{The three installation cases}{Source/IntrinsicStoredAllocation.lean}
+\source{The copied token as the new endpoint}{Source/IntrinsicUnpackGeometry.lean}
+\source{\lean{openToken}, including descriptor stability}{Source/IntrinsicStoredTransfers.lean}
+
+\newpage
+\subsection*{5.4 Oracle replies and the complete local theorem}
+\paragraph{\code{first} reserves a receipt before seeing the reply.}
+The branch has one grade $d$ for every number $y$, and the request requires
+fuel at least $d+1$. The evaluator uses the fuel fork, reserves a row-zero
+receipt, and performs its zero-expansion installation. This chooses a
+smaller matrix, a fresh address, and the remaining fuel chain. For each
+reply $y$, the same frame supplies a token of type $\mem(P,y)$ and an entry
+to the corresponding branch. The numerical value changes the token's type
+and the selected code, while the matrix and reserved position are shared.
+
+\paragraph{\code{next} has the same geometry.}
+Its extra operand is an existing receipt for $x$. Its branch accepts a
+number $y$ together with the condition $R(y,x)$. The same preparation
+works for every such reply. The old receipt and all other stored records
+survive, including closures with larger saved grades. The receipt-history
+invariant ensures that $x$ came from a previous oracle reply, including
+when its token was delivered through a captured continuation.
+
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{29mm}>{\raggedright\arraybackslash}p{35mm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Instruction & Pivot or reserve & Successor guaranteed in a smaller matrix\\
+\midrule
+\code{call} & Callee at its type rank &
+Stored body with actual arguments, captures, and restored fuel.\\
+\code{alloc}, \code{allocBatch} & Active fuel edge at $H$ &
+New typed records and a continuing command, each with its shorter chain.\\
+\code{fresh} & Fuel edge, then marker site &
+Registered descriptor and a usable key at row $r+2$.\\
+\code{pack} & Fuel edge, then token site &
+Row-zero token holding its marker and payload references.\\
+\code{unpack} & Marker at row $r+2$ &
+Copied payload and original caller at the copied token's endpoint.\\
+\code{first}, \code{next} & Fuel edge, then receipt site &
+One shared frame admitting every legal reply at the branch grade.\\
+\bottomrule
+\end{tabularx}
+
+\subsection*{Why these local facts compose}
+For the instruction actually fetched in a valid state placed in $A$, the
+evaluator chooses $B<_{\BM}A$ by a finite nonempty sequence of permitted
+BM4 moves. For each legal answer it places the actual successor in $B$.
+The successor has
+the same invariant, including typed bodies for every saved closure and
+all the edges needed by its active environment. Its next instruction can
+therefore use the local theorem immediately.
+
+A callback can call another callback, reopen a token, or return a newly
+allocated value. The reference passed at each transfer supplies the stored
+record and its typing, and the copying theorem supplies its new placement.
+Local fuel may rise on calls. Every such rise is accompanied by strict
+matrix descent.
+
+Finally, for cap $V$ set the fuel row to $H=V+1$. Expanding $S_{H+2}$ once
+provides the empty initial store and any required finite initial chain.
+Thus the proof and challenger start below $S_{V+3}$. Every successor stays
+below that same seed, irrespective of the oracle replies or the number of
+later callbacks. Section~6 turns this invariant into the ordinal embedding.
+
+\source{The shared reply frame}{Source/IntrinsicFueledReply.lean}
+\source{All instructions and their successor states}{Source/IntrinsicLinkedExecution.lean}
+\source{Initialization below the seed}{Source/IntrinsicFueledExecution.lean}
+
 
 \newpage
 \section*{6. Turning execution into an ordinal bound}
