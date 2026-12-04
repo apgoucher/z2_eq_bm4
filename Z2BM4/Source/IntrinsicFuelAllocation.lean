@@ -80,12 +80,12 @@ structure Fork (env : Item1IntrinsicStoredValue.Env (V := V) src table w w.activ
 /-- Fork one inherited chain at its last selected ancestor. The number of
 binders and the lowest allowed physical column are chosen at execution,
 without increasing the fuel row or either saved grade. -/
-noncomputable def fork (wf : WellFounded GeneratedStrictDescent)
+noncomputable def fork (routing : Item1IntrinsicExpose.Routing)
     (env : Item1IntrinsicStoredValue.Env (V := V) src table w w.active Γ)
     (trace : Prefix src table) (c : Chain w H w.active (d+1)) (positive : 0<H)
     (below : ∀ {a}, Var Γ a → row a < H) (n floor : Nat) : Fork env H d n floor := by
   let offset := max trace.limit floor
-  let g := Item1IntrinsicCallReserve.fromEdge wf w (c.endEdge (Fin.last d)) n (offset+n)
+  let g := Item1IntrinsicCallReserve.fromEdge routing w (c.endEdge (Fin.last d)) n (offset+n)
   let idx (i : Fin n) : Fin (offset+n+1) := ⟨offset+i.val,by have := i.isLt; omega⟩
   have idxLast (i : Fin n) : idx i < Fin.last (offset+n) := by change offset+i.val < offset+n; have := i.isLt; omega
   have increases (j : Fin (offset+n+1)) : j.val ≤ g.mark j := by

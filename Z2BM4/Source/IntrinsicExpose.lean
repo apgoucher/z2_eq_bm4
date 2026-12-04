@@ -28,6 +28,12 @@ inductive Route (r b grade : Nat) : World → World → Prop where
       (pending : ¬ (H = r ∧ p.binder = b))
       (tail : Route r b grade (enter p 0).successor final) : Route r b grade w final
 
+theorem Route.index {w v : World} {r b grade} (schedule : Route r b grade w v) :
+    LastCopy w.matrix.val v.matrix.val (grade+2) := by
+  induction schedule with
+  | invoke p _ => exact (enter p _).index
+  | prepare p _ _ _ tail => exact tail.prepend ((enter p 0).index.prepare (by decide))
+
 private theorem highest (w : World) {r b} (edge : isAncestor w.matrix.val.raw r b w.active = true) :
     ∃ H a, r ≤ H ∧ CallableAt w.matrix H w.active a := by
   let h := HeightDescent.height_l w.matrix.val
@@ -86,13 +92,22 @@ private theorem existsEntry (wf : WellFounded GeneratedStrictDescent) (start : W
         fun saved => next.captured (peel.successorEdge (isAncestor_lt edge) saved)⟩,
         .prepare p high hit schedule⟩
 
-noncomputable def callFromEdge (wf : WellFounded GeneratedStrictDescent) (w : World) {r b : Nat}
-    (edge : isAncestor w.matrix.val.raw r b w.active = true) (grade : Nat) : CallEntry w r b :=
-  Classical.choose (existsEntry wf w r b grade edge)
+/-- The local hypothesis consumed by the evaluator. Clients can supply finite
+pivot searches independently of a well-ordering proof for the matrix system. -/
+structure Routing : Prop where
+  find (w : World) (r b grade : Nat) (edge : isAncestor w.matrix.val.raw r b w.active = true) :
+    ∃ e : CallEntry w r b, Route r b grade w e.world
 
-theorem callRoute (wf : WellFounded GeneratedStrictDescent) (w : World) {r b : Nat}
+instance : Coe (WellFounded GeneratedStrictDescent) Routing where
+  coe wf := ⟨existsEntry wf⟩
+
+noncomputable def callFromEdge (routing : Routing) (w : World) {r b : Nat}
+    (edge : isAncestor w.matrix.val.raw r b w.active = true) (grade : Nat) : CallEntry w r b :=
+  Classical.choose (routing.find w r b grade edge)
+
+theorem callRoute (routing : Routing) (w : World) {r b : Nat}
     (edge : isAncestor w.matrix.val.raw r b w.active = true) (grade : Nat) :
-    Route r b grade w (callFromEdge wf w edge grade).world :=
-  Classical.choose_spec (existsEntry wf w r b grade edge)
+    Route r b grade w (callFromEdge routing w edge grade).world :=
+  Classical.choose_spec (routing.find w r b grade edge)
 
 end Item1IntrinsicExpose

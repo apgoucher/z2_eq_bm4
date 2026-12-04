@@ -32,36 +32,36 @@ theorem Placed.rows {q : State src V} (v : Placed H q) {a} (x : Var q.context a)
 
 /-- In each allocating case the newly stored grade and the active grade are
 funded at two endpoints of the same output matrix. -/
-noncomputable def preserve (wf : WellFounded GeneratedStrictDescent) (q : State src V)
+noncomputable def preserve (routing : Item1IntrinsicExpose.Routing) (q : State src V)
     (v : Placed H q) (high : V < H) {d} (code : Code I V q.context d)
     (issued : q.pc = ⟨d,code⟩) (source : Source code) :
-    Placed H (dispatch wf q v.chain high v.rows code issued source).out := by
+    Placed H (dispatch routing q v.chain high v.rows code issued source).out := by
   have fit := Item1IntrinsicFueledDispatch.paid issued
   cases code with
   | first | next => exact nomatch source
   | call _ f p xs =>
-    have live := Item1IntrinsicStoredFuel.call wf q f p xs v.heap
+    have live := Item1IntrinsicStoredFuel.call routing q f p xs v.heap
     exact ⟨Classical.choice live.1,live.2⟩
   | unpack cap n m t k =>
-    have live := Item1IntrinsicFuelUnpack.openToken_funded wf q cap m t k v.heap
+    have live := Item1IntrinsicFuelUnpack.openToken_funded routing q cap m t k v.heap
     exact ⟨Classical.choice live.2,live.1⟩
   | alloc bound cap kind refs body next =>
-    let f := prepareOne wf q v.chain high v.rows (by omega) 0
+    let f := prepareOne routing q v.chain high v.rows (by omega) 0
     have low := Nat.lt_of_le_of_lt cap high
     exact ⟨(f.reserve.paid low q.nextAddress (e := 0) (Nat.zero_le _) (Nat.le_refl _)).2,
       Item1IntrinsicFundedAllocation.ordinary f.reserve low kind refs body q.nextAddress
         (by omega) (Item1IntrinsicFundedAllocation.forkEnv f v.heap)⟩
   | allocBatch grade spec layout body after =>
-    have h := Item1IntrinsicSevenBatch.funded wf q v.chain high v.rows (by omega) layout body after v.heap
+    have h := Item1IntrinsicSevenBatch.funded routing q v.chain high v.rows (by omega) layout body after v.heap
     exact ⟨Classical.choice h.1,h.2⟩
   | pack cap n m a next =>
-    let f := prepareOne wf q v.chain high v.rows (by omega) 0
+    let f := prepareOne routing q v.chain high v.rows (by omega) 0
     have low : 0<H := by omega
     exact ⟨(f.reserve.paid low q.nextAddress (e := 0) (Nat.zero_le _) (Nat.le_refl _)).2,
       Item1IntrinsicFundedAllocation.pack f.reserve n m a low q.nextAddress
         (Item1IntrinsicFundedAllocation.forkEnv f v.heap)⟩
   | fresh r D cap next =>
-    let f := prepareOne wf q v.chain high v.rows (by omega) (sourceWidth q.history source.val.assignment [])
+    let f := prepareOne routing q v.chain high v.rows (by omega) (sourceWidth q.history source.val.assignment [])
     have low := Nat.lt_of_le_of_lt cap high
     exact ⟨(f.reserve.paid low q.nextAddress (e := 0) (Nat.zero_le _) (Nat.le_refl _)).2,
       Item1IntrinsicFundedAllocation.fresh f.reserve low

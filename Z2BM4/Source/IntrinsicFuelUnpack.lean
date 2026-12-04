@@ -33,10 +33,10 @@ private theorem retype {tab : Directory I} {w : World} {i a b} (h : a=b)
 
 /-- Both references supplied to the forwarding call retain the chains of
 their actual records. The payload and every capture move together. -/
-theorem openToken_funded (wf : WellFounded GeneratedStrictDescent) (q : State src V)
+theorem openToken_funded (routing : Item1IntrinsicExpose.Routing) (q : State src V)
     {Y r D n} (wide : r+2 ≤ V) (m : Var q.context (.marker Y r D)) (t : Var q.context (Token n Y))
     (k : Var q.context (.base (kont ⟨r,D n⟩))) (paid : EnvFunded H q.env) :
-    let out := (openToken wf q wide m t k).out
+    let out := (openToken routing q wide m t k).out
     EnvFunded H out.env ∧ Nonempty (Chain out.world H out.world.active out.fuel) := by
   let token := q.env t
   let caller := q.env k
@@ -46,7 +46,7 @@ theorem openToken_funded (wf : WellFounded GeneratedStrictDescent) (q : State sr
     change isAncestor _ _ key.value.col token.col = true
     rw [←fields.keyAt]; exact fields.key.edge
   let before := isAncestor_lt token.edge
-  let move := Item1IntrinsicUnpackGeometry.fromEdge wf q.world key.edge registered before 0
+  let move := Item1IntrinsicUnpackGeometry.fromEdge routing q.world key.edge registered before 0
   let c := move.expansion
   let val := fields.payload
   have fieldPaid : Funded q.world H val.value := (paid t).child _

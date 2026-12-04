@@ -126,37 +126,41 @@ def SourceAt.extend {i r D} (info : SourceAt source table i r D) (prev : Prefix 
     Prefix source (table.install i info.recipe) :=
   prev.fresh i info.recipe info.vacant info.earlier
 
-private theorem earlierBound (src : NameSource I) (names : List (I.Carrier Item1IntrinsicQuantified.S)) :
-    ∃ h : Nat, ∀ X ∈ names, ∀ j : Nat, X = src.name (j+1) → j < h := by
-  induction names with
-  | nil => exact ⟨0,by simp⟩
-  | cons X tail ih =>
-    obtain ⟨h,old⟩ := ih
-    by_cases found : ∃ j, X = src.name (j+1)
-    · obtain ⟨k,eq⟩ := found
-      refine ⟨max h (k+1),?_⟩
-      intro Y hy j actual
-      rcases List.mem_cons.mp hy with rfl | mem
-      · have := Nat.succ.inj (src.injective (eq.symm.trans actual)); omega
-      · have := old Y mem j actual; omega
-    · refine ⟨h,?_⟩
-      intro Y hy j actual
-      rcases List.mem_cons.mp hy with rfl | mem
-      · exact (found ⟨j,actual⟩).elim
-      · exact old Y mem j actual
+/-- A name contributes precisely its index in the supply, or zero if external. -/
+noncomputable def nameWidth (src : NameSource I) (X : I.Carrier Item1IntrinsicQuantified.S) : Nat := by
+  classical
+  exact if found : ∃ i, X = src.name i then found.choose else 0
 
-/-- A width that may be computed before invoking the stored function. -/
+theorem nameWidth_at (src : NameSource I) (i : Nat) : nameWidth src (src.name i) = i := by
+  classical
+  have found : ∃ j, src.name i = src.name j := ⟨i,rfl⟩
+  exact (dif_pos found).trans (src.injective found.choose_spec).symm
+
+noncomputable def namesWidth (src : NameSource I) : List (I.Carrier Item1IntrinsicQuantified.S) → Nat
+  | [] => 0
+  | X :: xs => max (nameWidth src X) (namesWidth src xs)
+
+theorem namesWidth_le_iff {src : NameSource I} {names : List (I.Carrier Item1IntrinsicQuantified.S)} {b : Nat} :
+    namesWidth src names ≤ b ↔ ∀ X ∈ names, nameWidth src X ≤ b := by
+  induction names with
+  | nil => simp [namesWidth]
+  | cons X xs tail => simp [namesWidth,Nat.max_le,tail]
+
+/-- A width fixed by the current directory and the actual parameter names. -/
 noncomputable def sourceWidth {F} (trace : Prefix source table) (η : YesMetaZFC.Logic.FirstOrder.Env I [] F)
     (reserved : List (I.Carrier Item1IntrinsicQuantified.S)) : Nat :=
-  max trace.limit (Classical.choose (earlierBound source (Item1IntrinsicMarkerParameters.parameters η ++ reserved))) + 1
+  max trace.limit (namesWidth source (Item1IntrinsicMarkerParameters.parameters η ++ reserved)) + 1
 
 theorem sourceWidth_earlier {F} (trace : Prefix source table) (η : YesMetaZFC.Logic.FirstOrder.Env I [] F)
     (reserved : List (I.Carrier Item1IntrinsicQuantified.S)) {i} (enough : sourceWidth trace η reserved ≤ i) :
     Earlier source η i := by
   intro x j eq
-  let bound := earlierBound source (Item1IntrinsicMarkerParameters.parameters η ++ reserved)
-  have inside := bound.choose_spec _ (List.mem_append_left _ (Item1IntrinsicMarkerParameters.parameter_mem F η.freeVal x)) j eq
-  change max trace.limit bound.choose + 1 ≤ i at enough
+  let names := Item1IntrinsicMarkerParameters.parameters η ++ reserved
+  have contains : η.freeVal x ∈ names :=
+    List.mem_append_left _ (Item1IntrinsicMarkerParameters.parameter_mem F η.freeVal x)
+  have bound := (namesWidth_le_iff.mp (Nat.le_refl (namesWidth source names))) _ contains
+  rw [eq,nameWidth_at] at bound
+  change max trace.limit (namesWidth source names) + 1 ≤ i at enough
   omega
 
 end Item1IntrinsicStoredAllocation

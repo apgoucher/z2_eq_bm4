@@ -82,19 +82,33 @@ inductive Z2 : Theory sig where
   | comprehension {F} (a : OpenFormula sig (N::F)) :
       Z2 (Metatheory.Formula.forall_close (Item1Comprehension.comprehension mem a))
 
-private abbrev StandardDomain : SortName → Type
-  | .num => Nat
-  | .set => Nat → Prop
+/-- Numerical induction uses ordinary naturals. Set parameters can range over
+any inhabited name type, with membership implemented by tokens. -/
+class NameInterpretation where
+  Names : Type
+  defaultName : Names
+  membership : Nat → Names → Prop
 
-/-- The ordinary full model used to apply Hilbert soundness to an order
-proof. Its set domain contains every predicate on the natural numbers. -/
-abbrev fullModel : Structure sig where
-  Carrier := StandardDomain
-  nonempty | .num => ⟨0⟩ | .set => ⟨fun _ => False⟩
+instance (priority := low) standardNames : NameInterpretation where
+  Names := Nat → Prop
+  defaultName := fun _ => False
+  membership := fun n X => X n
+
+private abbrev NameCarrier (a : NameInterpretation) : Item1StructuralExample.SortName → Type
+  | .num => Nat
+  | .set => a.Names
+
+abbrev nameStructure (a : NameInterpretation) : Structure sig where
+  Carrier := NameCarrier a
+  nonempty | .num => ⟨0⟩ | .set => ⟨a.defaultName⟩
   funcInterp | .zero, .nil => 0 | .succ, .cons n .nil => n+1
              | .add, .cons n (.cons k .nil) => n+k
              | .mul, .cons n (.cons k .nil) => n*k
-  relInterp | (), .cons n (.cons P .nil) => P n
+  relInterp | (), .cons n (.cons X .nil) => a.membership n X
+
+/-- The ordinary full model used to apply Hilbert soundness to an order
+proof. Its set domain contains every predicate on the natural numbers. -/
+abbrev fullModel : Structure sig := nameStructure standardNames
 
 private theorem standardClose {F : SortContext sig} (a : OpenFormula sig F)
     (all : ∀ η : Env fullModel [] F, a.satisfies η) :

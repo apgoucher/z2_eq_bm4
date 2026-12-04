@@ -42,28 +42,28 @@ private theorem extend {ok : Permission I} {table w Γ t}
   · cases h; exact head
   · exact tail ⟨i,h⟩
 
-theorem preserve (wf : WellFounded GeneratedStrictDescent) (wide : V < H) (P : I.Carrier S)
+theorem preserve (routing : Item1IntrinsicExpose.Routing) (wide : V < H) (P : I.Carrier S)
     (externalName : External src P) (R : I.Carrier N → I.Carrier N → Prop)
     (entry : Entry src V H) {d} (c : Code I V entry.state.context d)
     (issued : entry.state.pc = ⟨d,c⟩) (s : Source c) (known : SourcedWith (Permits P R) c)
     (heap : EnvSourcedWith (Permits P R) entry.state.env) :
-    let out := (dispatch wf entry.state entry.placed.chain wide entry.placed.rows c issued s).out
+    let out := (dispatch routing entry.state entry.placed.chain wide entry.placed.rows c issued s).out
     SourcedWith (Permits P R) out.pc.2 ∧ EnvSourcedWith (Permits P R) out.env := by
   let q := entry.state
   have enough := Item1IntrinsicFueledDispatch.paid issued
   cases c with
   | first | next => exact nomatch s
-  | call _ f p xs => exact Item1IntrinsicSourceTransfer.callWith wf q f p xs heap
-  | unpack cap n m t k => exact Item1IntrinsicSourceTransfer.unpackWith wf q cap m t k P externalName R heap
+  | call _ f p xs => exact Item1IntrinsicSourceTransfer.callWith routing q f p xs heap
+  | unpack cap n m t k => exact Item1IntrinsicSourceTransfer.unpackWith routing q cap m t k P externalName R heap
   | alloc grade cap kind refs body next =>
-    let f := prepareOne wf q entry.placed.chain wide entry.placed.rows (by dsimp [q]; omega) 0
+    let f := prepareOne routing q entry.placed.chain wide entry.placed.rows (by dsimp [q]; omega) 0
     have held : EnvSourcedWith (Permits P R) f.nextEnv := atFork f heap
     refine ⟨known.2,extend _ (.record known.1 (fun x => held (refs.get x))) (fun x => held x)⟩
   | allocBatch grade spec layout body after =>
-    exact Item1IntrinsicBatchSource.preserves _ wf q entry.placed.chain wide entry.placed.rows
+    exact Item1IntrinsicBatchSource.preserves _ routing q entry.placed.chain wide entry.placed.rows
       (by dsimp [q]; omega) layout body after known.1 known.2 heap
   | pack cap n m v next =>
-    let f := prepareOne wf q entry.placed.chain wide entry.placed.rows (by dsimp [q]; omega) 0
+    let f := prepareOne routing q entry.placed.chain wide entry.placed.rows (by dsimp [q]; omega) 0
     have held : EnvSourcedWith (Permits P R) f.nextEnv := atFork f heap
     refine ⟨known,?_⟩
     apply extend
@@ -75,7 +75,7 @@ theorem preserve (wf : WellFounded GeneratedStrictDescent) (wide : V < H) (P : I
         · exact nomatch hit
     · exact fun x => held x
   | fresh r D cap next =>
-    let f := prepareOne wf q entry.placed.chain wide entry.placed.rows (by dsimp [q]; omega)
+    let f := prepareOne routing q entry.placed.chain wide entry.placed.rows (by dsimp [q]; omega)
       (Item1IntrinsicStoredAllocation.sourceWidth q.history s.val.assignment [])
     have held : EnvSourcedWith (Permits P R) f.nextEnv := atFork f heap
     refine ⟨known.2 _,?_⟩

@@ -22,15 +22,15 @@ def Resources (q : State src V) : {d : Nat} → Code I V q.context d → Type
   | _, .pack .. => Ready q.env 0
   | _, .fresh r D _ _ => (site : Ready q.env (r+2)) × SourceAt src q.table site.site.binder r D
 
-noncomputable def dispatch (wf : WellFounded GeneratedStrictDescent) (q : State src V) {d}
+noncomputable def dispatch (routing : Item1IntrinsicExpose.Routing) (q : State src V) {d}
     (code : Code I V q.context d) (issued : q.pc = ⟨d,code⟩) (ready : Resources q code) : Step q := by
   have paid := q.funded
   rw [issued] at paid
   change d ≤ q.fuel at paid
   cases code with
   | first | next | allocBatch => exact nomatch ready
-  | call _ f p xs => exact Item1IntrinsicStoredTransfers.call wf q f p xs
-  | unpack fits n m t k => exact Item1IntrinsicStoredTransfers.openToken wf q fits m t k
+  | call _ f p xs => exact Item1IntrinsicStoredTransfers.call routing q f p xs
+  | unpack fits n m t k => exact Item1IntrinsicStoredTransfers.openToken routing q fits m t k
   | alloc grade fits kind refs body next =>
     let a := Item1IntrinsicStoredAllocation.ordinary q.env kind refs body ready q.nextAddress
     exact ⟨⟨a.world,q.table,.retain q.history,_,⟨_,next⟩,a.env,q.fuel-1,

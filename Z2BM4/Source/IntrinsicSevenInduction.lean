@@ -13,26 +13,31 @@ open Item1IntrinsicDescriptor (Code row Param args Ordinary)
 
 open Item1IntrinsicSourceTree (Sourced)
 
-abbrev T := Item1IntrinsicQuantified.Tag fullModel
 
-abbrev Tag := Item1IntrinsicDescriptor.Tag fullModel
+variable [names : NameInterpretation]
+
+local notation "I" => nameStructure names
+
+abbrev T := Item1IntrinsicQuantified.Tag I
+
+abbrev Tag := Item1IntrinsicDescriptor.Tag I
 
 abbrev B (t : T) : Tag := .base t
 
 abbrev Out (V : Nat) (Γ : List Tag) (d : Nat) :=
-  {c : Code fullModel V Γ d // Sourced c}
+  {c : Code I V Γ d // Sourced c}
 
-abbrev Token (X : fullModel.Carrier S) (i : Nat) : T := mem i X
+abbrev Token (X : names.Names) (i : Nat) : T := mem i X
 
-abbrev Arrow (X : fullModel.Carrier S) (i : Nat) := proc (Token X i) (Token X (i+1))
+abbrev Arrow (X : names.Names) (i : Nat) := proc (Token X i) (Token X (i+1))
 
-abbrev Steps (X : fullModel.Carrier S) : T := univ N 2 (fun i => (Arrow X i).2)
+abbrev Steps (X : names.Names) : T := univ N 2 (fun i => (Arrow X i).2)
 
-abbrev AllTokens (X : fullModel.Carrier S) : T := univ N 0 (fun n => (Token X n).2)
+abbrev AllTokens (X : names.Names) : T := univ N 0 (fun n => (Token X n).2)
 
-abbrev Premise (X : fullModel.Carrier S) := pair (Token X 0) (Steps X)
+abbrev Premise (X : names.Names) := pair (Token X 0) (Steps X)
 
-abbrev Result (X : fullModel.Carrier S) := proc (Premise X) (AllTokens X)
+abbrev Result (X : names.Names) := proc (Premise X) (AllTokens X)
 
 abbrev Induction : T := univ S 9 (fun X => (Result X).2)
 
@@ -54,7 +59,7 @@ private def applyAt {Γ V d} {a b : T} (cap : (proc a b).1 ≤ V)
 
 /-- The future token is the first formal argument. Its handler specializes
 the user's successor and supplies the saved continuation for the next token. -/
-def forward {V} (wide : 4 ≤ V) (X : fullModel.Carrier S) (i : Nat) :
+def forward {V} (wide : 4 ≤ V) (X : names.Names) (i : Nat) :
     Out V [B (Token X i), B (Steps X), B (kont (Token X (i+1)))] 1 := by
   apply save (t := B (kont (Arrow X i))) (e := 0) (by decide) (by change 3 ≤ V; omega) trivial
     (.cons .newest (.cons (⟨2,rfl⟩ : Var _ (B (kont (Token X (i+1))))) .nil))
@@ -67,14 +72,14 @@ def forward {V} (wide : 4 ≤ V) (X : fullModel.Carrier S) (i : Nat) :
 Each body is callable with its captures and a new token at its own saved grade. -/
 structure Block (V : Nat) (Γ : List Tag) (n : Nat) where
   target : List Tag
-  spec : Fin n → Item1IntrinsicDescriptor.Init fullModel
-  layout : Item1IntrinsicDescriptor.Layout fullModel V 1 n spec Γ target
+  spec : Fin n → Item1IntrinsicDescriptor.Init I
+  layout : Item1IntrinsicDescriptor.Layout I V 1 n spec Γ target
   body : (j : Fin n) → (p : Param (spec j).target) → Out V (args (spec j).target p ++ (spec j).caps) (spec j).grade
   deliver : Out V target 1
 
 /-- The final handler is supplied by the caller. Each earlier one captures
 the successor procedure and the handler at the next index. -/
-def plan {V} (wide : 4 ≤ V) (X : fullModel.Carrier S) (n : Nat) {Γ : List Tag}
+def plan {V} (wide : 4 ≤ V) (X : names.Names) (n : Nat) {Γ : List Tag}
     (base : Var Γ (B (Token X 0))) (step : Var Γ (B (Steps X)))
     (k : Var Γ (B (kont (Token X n)))) : Block V Γ n :=
   match n with
@@ -82,7 +87,7 @@ def plan {V} (wide : 4 ≤ V) (X : fullModel.Carrier S) (n : Nat) {Γ : List Tag
   | i+1 =>
     let t := B (kont (Token X i))
     let tail := plan wide X i base.weaken step.weaken (Var.newest (A := t))
-    let spec : Fin (i+1) → Item1IntrinsicDescriptor.Init fullModel :=
+    let spec : Fin (i+1) → Item1IntrinsicDescriptor.Init I :=
       Fin.cases ⟨t, B (Steps X) :: B (kont (Token X (i+1))) :: List.nil, 1⟩ tail.spec
     let refs := Vars.cons step (.cons k .nil)
     ⟨tail.target,spec,.cons (by change 1 ≤ V; omega) (by change True; trivial) (by change 1 ≤ 1; decide)
@@ -98,7 +103,7 @@ def emit {V Γ n} (block : Block V Γ n) : Out V Γ 2 :=
   ⟨.allocBatch (Nat.le_refl 1) block.spec block.layout (fun i p => (block.body i p).1) block.deliver.1,
     fun i p => (block.body i p).2,block.deliver.2⟩
 
-private def build {V} (wide : 20 ≤ V) (X : fullModel.Carrier S) :
+private def build {V} (wide : 20 ≤ V) (X : names.Names) :
     Out V [B (Premise X),B (kont (AllTokens X))] 7 := by
   let A := Token X 0
   let T := Steps X
@@ -136,11 +141,11 @@ def schema {V d Γ} (wide : 20 ≤ V) (room : 20 ≤ d)
       · exact returnAt (a := Result X) (by change 10 ≤ V; omega) ⟨1,rfl⟩ .newest
     · exact returnAt (a := Induction) (by change 12 ≤ V; omega) k.weaken .newest
 
-theorem sourceType {F} (η : Env fullModel [] F) :
+theorem sourceType {F} (η : Env I [] F) :
     read (Formula.fromSentence (free := F) Item1PeirceQuantifiedInduction.sentence) η = Induction := by
   cases F <;> rfl
 
-def source {F} (η : Env fullModel [] F) {V d Γ} (wide : 20 ≤ V) (room : 20 ≤ d)
+def source {F} (η : Env I [] F) {V d Γ} (wide : 20 ≤ V) (room : 20 ≤ d)
     (k : Var Γ (B (kont (read (Formula.fromSentence (free := F) Item1PeirceQuantifiedInduction.sentence) η)))) :
     Out V Γ d := schema wide room ((sourceType η) ▸ k)
 

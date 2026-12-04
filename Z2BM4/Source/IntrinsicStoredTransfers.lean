@@ -55,10 +55,10 @@ noncomputable def appendEnv {T : Type} {P : T → Type} {Γ Δ : List T}
     · cases hit; exact left .newest
     · exact ih (fun x => left x.weaken) ⟨i,hit⟩
 
-noncomputable def call (wf : WellFounded GeneratedStrictDescent) (q : State src V) {t}
+noncomputable def call (routing : Item1IntrinsicExpose.Routing) (q : State src V) {t}
     (f : Var q.context t) (p : Param t) (xs : Vars q.context (args t p)) : Step q := by
   let target := q.env f
-  let g := Item1IntrinsicExpose.callFromEdge wf q.world target.edge target.value.grade
+  let g := Item1IntrinsicExpose.callFromEdge routing q.world target.edge target.value.grade
   let In := Item1IntrinsicStoredValue.Env (V := V) src q.table g.world g.world.active
   let actual : In (args t p) := by
     intro a x
@@ -93,7 +93,7 @@ private def forwardEnv {tab : Directory I} {w : World} {a : Item1IntrinsicQuanti
 
 /-- Expose the pivot of the inherited key, read the two fields of the actual
 token and set the program counter to an ordinary call in the copied matrix. -/
-noncomputable def openToken (wf : WellFounded GeneratedStrictDescent) (q : State src V)
+noncomputable def openToken (routing : Item1IntrinsicExpose.Routing) (q : State src V)
     {Y r D n} (wide : r+2 ≤ V) (m : Var q.context (.marker Y r D)) (t : Var q.context (Token n Y))
     (k : Var q.context (.base (kont ⟨r,D n⟩))) : Step q := by
   let key := q.env m
@@ -103,7 +103,7 @@ noncomputable def openToken (wf : WellFounded GeneratedStrictDescent) (q : State
   have registered : isAncestor q.world.matrix.val.raw (r+2) key.col token.col = true :=
     by change isAncestor _ _ key.value.col token.col = true; rw [←fields.keyAt]; exact fields.key.edge
   let before := isAncestor_lt token.edge
-  let move := Item1IntrinsicUnpackGeometry.fromEdge wf q.world key.edge registered before 0
+  let move := Item1IntrinsicUnpackGeometry.fromEdge routing q.world key.edge registered before 0
   let c := move.expansion
   have inside {i : Nat} (h : i < q.world.active) : i < c.lastIndex := Nat.lt_of_lt_of_eq h move.atUse.symm
   let σ := copyNames src c

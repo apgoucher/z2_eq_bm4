@@ -13,6 +13,8 @@ same incoming and captured references are readable at each of the columns. -/
 structure Reserves (w : World) (r b grade count : Nat) where
   world : World
   down : GeneratedStrictDescent world.matrix w.matrix
+  index : LastCopy w.matrix.val world.matrix.val (grade+count+2)
+  width : world.matrix.val.raw.length ≤ (grade+count+2+1)*w.active
   mark : Fin (count+1) → Nat
   last : mark (Fin.last count) = world.active
   beyond : ∀ i, w.active ≤ mark i
@@ -29,7 +31,7 @@ private def atPivot {w r a} (p : Pivot w r a) (grade count : Nat) : Reserves w r
   let c := enter p (grade+count)
   have fit (i : Fin (count+1)) : i.val+1 ≤ grade+count+2 := by have := i.isLt; omega
   let mark (i : Fin (count+1)) := c.copy.copyPosition (i.val+1) 0
-  refine ⟨padded p grade count,(paddedBounds p grade count).1,mark,rfl,?_,?_,(paddedBounds p grade count).2.2,
+  refine ⟨padded p grade count,(paddedBounds p grade count).1,c.index,c.copyWidth,mark,rfl,?_,?_,(paddedBounds p grade count).2.2,
     fun i old => c.laterLabel (fit (Fin.last count)) old,fun i old k => c.laterParent (fit (Fin.last count)) old k,?_,?_⟩
   · intro i
     change w.active ≤ (c.worldAt i (fit i)).active
@@ -50,7 +52,8 @@ private theorem fromRoute {w ordinary : World} {r b grade} (route : Route r b gr
   | @prepare w H addr v pivot high _ _ ih =>
     let peel := enter pivot 0
     obtain ⟨tail⟩ := ih (peel.successorActive ▸ before)
-    refine ⟨⟨tail.world,tail.down.trans peel.down,tail.mark,tail.last,?_,tail.chain,tail.room,?_,?_,?_,?_⟩⟩
+    refine ⟨⟨tail.world,tail.down.trans peel.down,tail.index.prepend (peel.index.prepare (by decide)),
+      peel.successorActive ▸ tail.width,tail.mark,tail.last,?_,tail.chain,tail.room,?_,?_,?_,?_⟩⟩
     · intro i; exact Nat.le_trans (Nat.le_of_eq peel.successorActive.symm) (tail.beyond i)
     · intro i old
       exact (tail.labels i (peel.successorActive ▸ old)).trans (peel.successorLabel old)
@@ -61,8 +64,8 @@ private theorem fromRoute {w ordinary : World} {r b grade} (route : Route r b gr
     · intro j k i edge
       exact tail.captured j (peel.successorEdge before edge)
 
-noncomputable def fromEdge (wf : WellFounded GeneratedStrictDescent) (w : World) {r b : Nat}
+noncomputable def fromEdge (routing : Item1IntrinsicExpose.Routing) (w : World) {r b : Nat}
     (edge : isAncestor w.matrix.val.raw r b w.active = true) (grade count : Nat) : Reserves w r b grade count :=
-  Classical.choice (fromRoute (Item1IntrinsicExpose.callRoute wf w edge grade) count (isAncestor_lt edge))
+  Classical.choice (fromRoute (Item1IntrinsicExpose.callRoute routing w edge grade) count (isAncestor_lt edge))
 
 end Item1IntrinsicCallReserve

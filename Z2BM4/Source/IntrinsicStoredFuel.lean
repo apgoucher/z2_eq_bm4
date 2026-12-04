@@ -91,13 +91,13 @@ private theorem appendPaid {ep Γ Δ}
 /-- Enter the body actually stored at the issued callee. Its grade is read
 from that record. The saved fuel chain is restored at its new active column,
 together with the funded arguments and saved captures of that body. -/
-theorem call (wf : WellFounded GeneratedStrictDescent) (q : State src V) {t}
+theorem call (routing : Item1IntrinsicExpose.Routing) (q : State src V) {t}
     (f : Var q.context t) (p : Param t) (xs : Vars q.context (args t p))
     (paid : EnvFunded H q.env) :
-    let out := (Item1IntrinsicStoredTransfers.call wf q f p xs).out
+    let out := (Item1IntrinsicStoredTransfers.call routing q f p xs).out
     Nonempty (Chain out.world H out.world.active out.fuel) ∧ EnvFunded H out.env := by
   let target := q.env f
-  let g := Item1IntrinsicExpose.callFromEdge wf q.world target.edge target.value.grade
+  let g := Item1IntrinsicExpose.callFromEdge routing q.world target.edge target.value.grade
   have before := isAncestor_lt target.edge
   refine ⟨⟨(paid f).chain.transfer before (fun inside link => Item1IntrinsicRepresentatives.preservedEdge g.parents inside link)
     (fun link => g.captured link)⟩,?_⟩

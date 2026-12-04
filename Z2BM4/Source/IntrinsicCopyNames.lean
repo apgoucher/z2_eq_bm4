@@ -203,6 +203,14 @@ noncomputable def copyNames {a : ValidArray} (src : NameSource I) (c : Expansion
   let e := extend src p
   ⟨e,e,extendTwice src p (fun i => swapTwice _ _ i),extendTwice src p (fun i => swapTwice _ _ i)⟩
 
+/-- On every supplied index the permutation exchanges two adjacent blocks
+and fixes the remaining indices. This also specifies the inverse. -/
+theorem copyNames_index {a : ValidArray} (src : NameSource I) (c : ExpansionContext a) (i : Nat) :
+    (copyNames src c).setName (src.name i) = src.name
+      (if i < c.parentColumn+1 then i else if i < c.parentColumn+1+c.blockLength then i+c.blockLength
+       else if i < c.parentColumn+1+c.blockLength+c.blockLength then i-c.blockLength else i) :=
+  extendAt src _ i
+
 theorem copyNames_outside {a : ValidArray} (src : NameSource I) (c : ExpansionContext a) (X : I.Carrier S)
     (out : ∀ i, X ≠ src.name (i+1)) : (copyNames src c).setName X = X := by
   classical

@@ -38,9 +38,9 @@ private theorem appendSourced {ep Γ Δ}
     · cases tag; exact left .newest
     · exact ih (fun x => l x.weaken) (fun x => left x.weaken) ⟨i,tag⟩
 
-theorem callWith {ok : Permission I} (wf : WellFounded GeneratedStrictDescent) (q : State src V) {t}
+theorem callWith {ok : Permission I} (routing : Item1IntrinsicExpose.Routing) (q : State src V) {t}
     (f : Var q.context t) (p : Param t) (xs : Vars q.context (args t p)) (known : EnvSourcedWith ok q.env) :
-    let out := (Item1IntrinsicStoredTransfers.call wf q f p xs).out
+    let out := (Item1IntrinsicStoredTransfers.call routing q f p xs).out
     SourcedWith ok out.pc.2 ∧ EnvSourcedWith ok out.env := by
   refine ⟨(known f).body p,?_⟩
   apply appendSourced
@@ -51,11 +51,11 @@ private theorem retype {ok : Permission I} {ep a b} (eq : a=b) (v : Ref (V := V)
     (known : SourcedValueWith ok v.value) : SourcedValueWith ok ((eq ▸ v : Ref _ _ _ _ b).value) := by
   cases eq; exact known
 
-private theorem unpackTransport {ok : Permission I} (wf : WellFounded GeneratedStrictDescent) (q : State src V)
+private theorem unpackTransport {ok : Permission I} (routing : Item1IntrinsicExpose.Routing) (q : State src V)
     {Y r D n} (wide : r+2 ≤ V) (m : Var q.context (.marker Y r D)) (t : Var q.context (Token n Y))
     (k : Var q.context (.base (kont ⟨r,D n⟩))) (transport : ∀ {a : ValidArray} (c : ExpansionContext a) Z query, ok Z query → ok ((Item1IntrinsicCopyNames.copyNames src c).setName Z) query)
     (known : EnvSourcedWith ok q.env) :
-    let out := (Item1IntrinsicStoredTransfers.openToken wf q wide m t k).out
+    let out := (Item1IntrinsicStoredTransfers.openToken routing q wide m t k).out
     SourcedWith ok out.pc.2 ∧ EnvSourcedWith ok out.env := by
   let token := q.env t
   let key := q.env m
@@ -67,12 +67,12 @@ private theorem unpackTransport {ok : Permission I} (wf : WellFounded GeneratedS
   · cases tag; apply retype; exact payload.rename _ _ (transport _)
   · contradiction
 
-theorem unpackWith (wf : WellFounded GeneratedStrictDescent) (q : State src V)
+theorem unpackWith (routing : Item1IntrinsicExpose.Routing) (q : State src V)
     {Y r D n} (wide : r+2 ≤ V) (m : Var q.context (.marker Y r D)) (t : Var q.context (Token n Y))
     (k : Var q.context (.base (kont ⟨r,D n⟩))) (P : I.Carrier S) (away : External src P) (R : Item1IntrinsicSourceTree.Comparison I)
     (known : EnvSourcedWith (Permits P R) q.env) :
-    let out := (Item1IntrinsicStoredTransfers.openToken wf q wide m t k).out
+    let out := (Item1IntrinsicStoredTransfers.openToken routing q wide m t k).out
     SourcedWith (Permits P R) out.pc.2 ∧ EnvSourcedWith (Permits P R) out.env :=
-  unpackTransport wf q wide m t k (fun c => Permits.copy src c away) known
+  unpackTransport routing q wide m t k (fun c => Permits.copy src c away) known
 
 end Item1IntrinsicSourceTransfer

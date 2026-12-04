@@ -57,11 +57,11 @@ def finish (q : State src V) {d n floor} (f : Fork q.env H d n floor) (s : Step 
 theorem paid {q : State src V} {d} {c : Code I V q.context d} (issued : q.pc = ⟨d,c⟩) : d ≤ q.fuel := by
   have h := q.funded; rw [issued] at h; exact h
 
-noncomputable def prepareOne (wf : WellFounded GeneratedStrictDescent) (q : State src V)
+noncomputable def prepareOne (routing : Item1IntrinsicExpose.Routing) (q : State src V)
     (c : Chain q.world H q.world.active q.fuel) (high : V < H)
     (rows : ∀ {a}, Var q.context a → row a < H) (positive : 0 < q.fuel) (floor : Nat) :
     Fork q.env H (q.fuel-1) 1 floor :=
-  fork wf q.env q.history (c.take (by omega)) (by omega) rows 1 floor
+  fork routing q.env q.history (c.take (by omega)) (by omega) rows 1 floor
 
 def sourceAt (q : State src V) {r D} (s : Recipe I) (family : s.family = ⟨r,D⟩)
     (f : Fork q.env H (q.fuel-1) 1 (sourceWidth q.history s.assignment [])) :
@@ -70,29 +70,29 @@ def sourceAt (q : State src V) {r D} (s : Recipe I) (family : s.family = ⟨r,D�
 
 /-- Fetch and execute in the inherited placement, with one extra internal
 BM4 transfer at an allocating opcode to expose the saved fuel pivot. -/
-noncomputable def dispatch (wf : WellFounded GeneratedStrictDescent) (q : State src V)
+noncomputable def dispatch (routing : Item1IntrinsicExpose.Routing) (q : State src V)
     (c : Chain q.world H q.world.active q.fuel) (high : V < H)
     (rows : ∀ {a}, Var q.context a → row a < H) {d} (code : Code I V q.context d)
     (issued : q.pc = ⟨d,code⟩) (source : Source code) : Step q := by
   have fits := paid issued
   cases code with
   | first | next => exact nomatch source
-  | call _ f p xs => exact Item1IntrinsicStoredTransfers.call wf q f p xs
-  | unpack cap _ m t k => exact Item1IntrinsicStoredTransfers.openToken wf q cap m t k
+  | call _ f p xs => exact Item1IntrinsicStoredTransfers.call routing q f p xs
+  | unpack cap _ m t k => exact Item1IntrinsicStoredTransfers.openToken routing q cap m t k
   | alloc bound cap kind refs body next =>
-    let f := prepareOne wf q c high rows (by omega) 0
-    exact finish q f (Item1IntrinsicStoredExecution.dispatch wf (prepared q f)
+    let f := prepareOne routing q c high rows (by omega) 0
+    exact finish q f (Item1IntrinsicStoredExecution.dispatch routing (prepared q f)
       (.alloc bound cap kind refs body next) issued (f.reserve.head (Nat.lt_of_le_of_lt cap high)))
   | allocBatch grade spec layout body after =>
-    exact Item1IntrinsicSevenBatch.step wf q c high rows (by omega) layout body after
+    exact Item1IntrinsicSevenBatch.step routing q c high rows (by omega) layout body after
   | pack cap n m v next =>
-    let f := prepareOne wf q c high rows (by omega) 0
-    exact finish q f (Item1IntrinsicStoredExecution.dispatch wf (prepared q f)
+    let f := prepareOne routing q c high rows (by omega) 0
+    exact finish q f (Item1IntrinsicStoredExecution.dispatch routing (prepared q f)
       (.pack cap n m v next) issued (f.reserve.head (by omega)))
   | fresh r D cap next =>
     let s := source.val
-    let f := prepareOne wf q c high rows (by omega) (sourceWidth q.history s.assignment [])
-    exact finish q f (Item1IntrinsicStoredExecution.dispatch wf (prepared q f)
+    let f := prepareOne routing q c high rows (by omega) (sourceWidth q.history s.assignment [])
+    exact finish q f (Item1IntrinsicStoredExecution.dispatch routing (prepared q f)
       (.fresh r D cap next) issued ⟨f.reserve.head (Nat.lt_of_le_of_lt cap high),sourceAt q s source.property f⟩)
 
 end Item1IntrinsicFueledDispatch

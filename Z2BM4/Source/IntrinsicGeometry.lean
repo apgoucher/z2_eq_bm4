@@ -117,6 +117,63 @@ theorem CallSite.down (s : CallSite p d) : GeneratedStrictDescent s.successor.ma
   · exact (show w.prepared = w.matrix from Subtype.ext same) ▸ step
   · exact step.trans (RepresentationDescentSystem.generatedStrictDescent_of_strictDescent w.matrix.property lower)
 
+/-- The preparations for a transfer only truncate and make binary copies. -/
+inductive Preparation : ValidArray → ValidArray → Prop where
+  | refl (a) : Preparation a a
+  | step {a b : ValidArray} {i : Nat} (live : a.raw ≠ []) (small : i ≤ 2)
+      (rest : Preparation (a.expand i) b) : Preparation a b
+
+theorem Preparation.trans {a b c : ValidArray} (ab : Preparation a b) (bc : Preparation b c) :
+    Preparation a c := by
+  induction ab with
+  | refl => exact bc
+  | step live small _ tail => exact .step live small (tail bc)
+
+private theorem Preparation.truncate (a : ValidArray) (k : Nat) (fits : k ≤ a.raw.length) :
+    Preparation a (zeroIterate k a) := by
+  induction k generalizing a with
+  | zero => exact .refl a
+  | succ k ih =>
+    have live : a.raw ≠ [] := by intro empty; simp [empty] at fits
+    have width : (a.expand 0).raw.length = a.raw.length - 1 := length_zeroIterate 1 a
+    exact .step live (i := 0) (Nat.zero_le _) (ih (a.expand 0) (by omega))
+
+/-- The index of the last expansion is specified at the actual endpoint. -/
+def LastCopy (a b : ValidArray) (i : Nat) : Prop :=
+  ∃ u, Preparation a u ∧ u.raw ≠ [] ∧ b = u.expand i
+
+theorem LastCopy.prepend {a b c : ValidArray} {i} (ab : Preparation a b)
+    (last : LastCopy b c i) : LastCopy a c i := by
+  obtain ⟨u,prep,live,eq⟩ := last
+  exact ⟨u,ab.trans prep,live,eq⟩
+
+theorem LastCopy.prepare {a b : ValidArray} {i} (last : LastCopy a b i) (small : i ≤ 2) :
+    Preparation a b := by
+  obtain ⟨u,prep,live,rfl⟩ := last
+  exact prep.trans (.step live small (.refl _))
+
+theorem CallSite.index (s : CallSite p d) : LastCopy w.matrix.val s.successor.matrix.val (d+2) := by
+  have live : w.prepared.val.raw ≠ [] := by
+    intro empty
+    have len := w.preparedLength
+    rw [empty] at len
+    simp at len
+  exact ⟨w.prepared.val, Preparation.truncate _ _ (Nat.sub_le _ _),live,rfl⟩
+
+/-- Truncation before a call removes every column to the right of the active
+column. The bad block copied by the terminal expansion fits in that prefix. -/
+theorem CallSite.copyWidth (s : CallSite p d) :
+    s.successor.matrix.val.raw.length ≤ (d+2+1) * w.active := by
+  change (w.prepared.val.expand (d+2)).raw.length ≤ _
+  rw [s.copy.length_expand]
+  have inside := s.copy.parentColumn_lt_lastIndex
+  have splitCol : s.copy.parentColumn + s.copy.blockLength = w.active := by
+    unfold ExpansionContext.blockLength; rw [← s.atUse]; omega
+  rw [← splitCol,Nat.mul_add]
+  exact Nat.add_le_add_right (by
+    have bigger := Nat.mul_le_mul_right s.copy.parentColumn (show 1 ≤ d+2+1 by omega)
+    simpa using bigger) _
+
 private theorem copiedLabel {a : ValidArray} (c : ExpansionContext a) (cols : Nat → Nat)
     (s : Slot c) (j : Nat) : copyColumns c cols (place c j s) = cols (place c 0 s) := by
   obtain ⟨_,_,path,read,same⟩ := Item1CopiedOpening.readCopiedColumn c (Nat.le_refl j) s [] rfl cols
